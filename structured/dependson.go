@@ -115,9 +115,20 @@ func (m DependsOnMap) Validate(allowed ...DependencyCondition) []error {
 // JSONSchemaExtend is what UnmarshalYAML reads: a list of names, or a map
 // of names to conditions.
 func (DependsOnMap) JSONSchemaExtend(s *jsonschema.Schema) {
+	// Each value written out here: Replace means the generator never visits
+	// DependsOnCondition, so a $ref to it would point at nothing.
+	condition := &jsonschema.Schema{AnyOf: []*jsonschema.Schema{
+		schemagen.Str("The condition: started or healthy (where it is used says which apply)"),
+		{
+			Type:                 "object",
+			Properties:           jsonschema.NewProperties(),
+			AdditionalProperties: jsonschema.FalseSchema,
+		},
+	}}
+	condition.AnyOf[1].Properties.Set("condition", schemagen.Str("started or healthy"))
 	schemagen.Replace(s, &jsonschema.Schema{AnyOf: []*jsonschema.Schema{
 		{Type: "array", Items: schemagen.Str("A name; waited for until it has started")},
-		{Type: "object", AdditionalProperties: schemagen.Ref("DependsOnCondition")},
+		{Type: "object", AdditionalProperties: condition},
 	}})
 }
 
