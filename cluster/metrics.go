@@ -20,7 +20,7 @@ const (
 func MetricsServerRelease(kind bool) HelmRelease {
 	h := HelmRelease{Repo: MetricsHelmRepo, Chart: "metrics-server", Release: "metrics-server", Namespace: "kube-system"}
 	if kind {
-		h.Values = map[string]any{"args": "{--kubelet-insecure-tls}"}
+		h.Values = map[string]any{"args": []string{"--kubelet-insecure-tls"}}
 	}
 	return h
 }

@@ -1,10 +1,13 @@
 package cluster
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
 
 // On kind metrics-server skips the kubelets' self-signed certificates.
 func TestMetricsServerRelease(t *testing.T) {
-	if got := MetricsServerRelease(true).Values["args"]; got != "{--kubelet-insecure-tls}" {
+	if got := MetricsServerRelease(true).Values["args"]; !reflect.DeepEqual(got, []string{"--kubelet-insecure-tls"}) {
 		t.Errorf("kind: args = %v", got)
 	}
 	if MetricsServerRelease(false).Values != nil {

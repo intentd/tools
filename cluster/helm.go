@@ -29,7 +29,8 @@ type HelmRelease struct {
 	Version string
 	// ValueFiles is an ordered list of values files (local paths or URLs).
 	ValueFiles []string
-	// Values are inline key-value overrides, equivalent to helm --set.
+	// Values are the chart's values, as a values file has them: nested
+	// maps, not --set's dotted keys. They win over ValueFiles.
 	Values map[string]interface{}
 	// CreateNamespace passes --create-namespace to helm.
 	CreateNamespace bool
