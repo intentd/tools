@@ -1,10 +1,12 @@
 name: CI
 
 # Code changes only: a change to the README, docs or the licence alone
-# doesn't run it. Run it by hand any time.
+# doesn't run it. Pull requests test the change; main is tested once it
+# lands. Pushes to develop run through their pull request (open it as a draft
+# for early CI), not on their own. Run it by hand any time.
 on:
   push:
-    branches: [main, develop]
+    branches: [main]
     paths-ignore: &docs
       - '**.md'
       - 'docs/**'
@@ -13,6 +15,11 @@ on:
   pull_request:
     paths-ignore: *docs
   workflow_dispatch:
+
+# A newer push to the same branch or pull request cancels the run before it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
