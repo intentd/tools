@@ -2,6 +2,7 @@ package assert
 
 import (
 	"fmt"
+	"github.com/intentd/tools/condition"
 	"slices"
 	"strings"
 
@@ -40,8 +41,8 @@ func flattenMatch(path string, v any, out *JSONAssertions) {
 			*out = append(*out, JSONAssertion{Path: path, TextAssertion: TextAssertion{Expr: Exprs{t}}})
 			return
 		}
-		*out = append(*out, JSONAssertion{Path: path, TextAssertion: TextAssertion{Equals: t}})
+		*out = append(*out, JSONAssertion{Path: path, TextAssertion: TextAssertion{Compare: condition.Compare{Equals: t}}})
 	default:
-		*out = append(*out, JSONAssertion{Path: path, TextAssertion: TextAssertion{Equals: structured.RenderJSONValue(t)}})
+		*out = append(*out, JSONAssertion{Path: path, TextAssertion: TextAssertion{Compare: condition.Compare{Equals: t}}})
 	}
 }

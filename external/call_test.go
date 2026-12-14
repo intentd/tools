@@ -56,7 +56,7 @@ func TestDo_SkippedWhenConditionsFail(t *testing.T) {
 	tmpl := resolver.New(map[string]any{"enabled": "no"}, nil)
 	got, err := Do(context.Background(), tmpl, Call{
 		Name: "never", URL: "http://unreachable.invalid",
-		When: condition.Conditions{{Field: "enabled", Equals: "yes"}},
+		When: condition.Conditions{{Field: "enabled", Compare: condition.Compare{Equals: "yes"}}},
 	}, Options{})
 	require.NoError(t, err)
 	assert.Equal(t, "false", got["called"])

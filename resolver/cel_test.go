@@ -3,6 +3,7 @@ package resolver
 import (
 	"testing"
 
+	"github.com/intentd/kel"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -105,4 +106,58 @@ func TestCheck(t *testing.T) {
 	assert.ErrorContains(t, Check(`${ conditionsState(obj, "x") }`, nil, nil), "conditionsState", "functions are still checked")
 	assert.Error(t, Check(`${ notAFunction(obj) }`, nil, nil), "unknown functions too")
 	assert.Error(t, Check(`${ value * }`, nil, nil), "a syntax error")
+}
+
+// CEL sees what a template sees: the data as object (a template's "."), and
+// a Blueprint's own functions by name, written either way.
+func TestEvalSeesWhatTemplatesSee(t *testing.T) {
+	deployment := map[string]any{
+		"kind": "Deployment",
+		"spec": map[string]any{"template": map[string]any{"spec": map[string]any{
+			"containers": []any{
+				map[string]any{"name": "app", "image": "registry.example.com/app:1.0"},
+				map[string]any{"name": "sidecar", "image": "docker.io/envoy:latest"},
+			},
+		}}},
+	}
+	data := func() map[string]any { return deployment }
+	funcs := Functions(kel.FuncMap(), data,
+		Function{Name: "allowedRegistry", Expression: "registry.example.com/"},
+		Function{Name: "outsideTemplate", Expression: "{{ imagesOutsideRegistry . allowedRegistry }}"},
+		Function{Name: "outsideCEL", Expression: "${ imagesOutsideRegistry(object, allowedRegistry) }"},
+	)
+	r := New(deployment, funcs)
+
+	got, err := r.Eval(`imagesOutsideRegistry(object, allowedRegistry)`)
+	require.NoError(t, err)
+	assert.Equal(t, []any{"docker.io/envoy:latest"}, got)
+
+	got, err = r.Eval(`outsideCEL`)
+	require.NoError(t, err)
+	assert.Equal(t, []any{"docker.io/envoy:latest"}, got)
+
+	tmpl, err := r.Resolve(`{{ index (imagesOutsideRegistry . allowedRegistry) 0 }}`)
+	require.NoError(t, err)
+	cel, err := r.Resolve(`${ imagesOutsideRegistry(object, allowedRegistry)[0] }`)
+	require.NoError(t, err)
+	assert.Equal(t, "docker.io/envoy:latest", tmpl)
+	assert.Equal(t, tmpl, cel, "the same call, written either way, gives the same answer")
+
+	tmpl, err = r.Resolve(`{{ len (imagesOutsideRegistry . allowedRegistry) }}`)
+	require.NoError(t, err)
+	cel, err = r.Resolve(`${ size(imagesOutsideRegistry(object, allowedRegistry)) }`)
+	require.NoError(t, err)
+	assert.Equal(t, "1", tmpl)
+	assert.Equal(t, tmpl, cel, "len and size count the same list")
+
+	got, err = r.Eval(`spec.template.spec.containers.all(c, imagePinned(c.image))`)
+	require.NoError(t, err)
+	assert.Equal(t, false, got)
+}
+
+// Check knows the same names Eval does: object and the Blueprint's functions.
+func TestCheckKnowsObjectAndFunctions(t *testing.T) {
+	funcs := Functions(kel.FuncMap(), func() map[string]any { return nil }, Function{Name: "allowedRegistry", Expression: "x"})
+	assert.NoError(t, Check(`${ imagesOutsideRegistry(object, allowedRegistry) }`, funcs, []string{"spec"}))
+	assert.Error(t, Check(`${ imagesOutsideRegistry(object, notDeclared) }`, funcs, []string{"spec"}))
 }

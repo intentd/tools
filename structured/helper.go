@@ -84,6 +84,10 @@ var envRef = regexp.MustCompile(`\$\{\{\s*[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z0-9_][A
 // IsTemplate reports whether s contains a Go template expression.
 func IsTemplate(s string) bool { return strings.Contains(envRef.ReplaceAllString(s, ""), "{{") }
 
+// IsExpression reports whether s is resolved rather than read as it is: a
+// template (IsTemplate) or a CEL expression (IsCEL).
+func IsExpression(s string) bool { return IsTemplate(s) || IsCEL(s) }
+
 // IsCEL reports whether s is a CEL expression: the whole value written as
 // ${ expression }, the marker kro uses for CEL in YAML. A template is
 // {{ ... }}; anything else is a plain value.

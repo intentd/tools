@@ -126,9 +126,9 @@ func TestValues(t *testing.T) {
 
 func TestEvaluate_ResolvesTemplatesInConditions(t *testing.T) {
 	r := resolver.New(data(), upper)
-	when := condition.Conditions{{Field: "{{ upper .spec.tier }}", Equals: "GOLD"}}
+	when := condition.Conditions{{Field: "{{ upper .spec.tier }}", Compare: condition.Compare{Equals: "GOLD"}}}
 	assert.True(t, r.Evaluate(when, nil))
-	assert.False(t, r.Evaluate(condition.Conditions{{Field: "spec.tier", Equals: "{{ upper .spec.tier }}"}}, nil))
+	assert.False(t, r.Evaluate(condition.Conditions{{Field: "spec.tier", Compare: condition.Compare{Equals: "{{ upper .spec.tier }}"}}}, nil))
 }
 
 func TestObjectToMap(t *testing.T) {

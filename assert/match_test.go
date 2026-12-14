@@ -1,6 +1,7 @@
 package assert
 
 import (
+	"github.com/intentd/tools/condition"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -30,7 +31,7 @@ func TestMatch(t *testing.T) {
 	assert.Error(t, Assertions{Match: map[string]any{"metadata": map[string]any{"labels": map[string]any{"app.kubernetes.io/name": "web"}}}}.Check(labelled))
 
 	assert.Equal(t, JSONAssertions{
-		{Path: ".a[0].b", TextAssertion: TextAssertion{Equals: "1"}},
+		{Path: ".a[0].b", TextAssertion: TextAssertion{Compare: condition.Compare{Equals: 1}}},
 		{Path: ".c", TextAssertion: TextAssertion{Expr: Exprs{"${ value > 1 }"}}},
 	}, MatchAssertions(map[string]any{"a": []any{map[string]any{"b": 1}}, "c": "${ value > 1 }"}))
 }
@@ -41,9 +42,9 @@ func TestCaptured(t *testing.T) {
 	a := JSONAssertions{
 		{Path: ".metadata.uid", Capture: "UID"},
 		{Path: ".status.restarts", Capture: "RESTARTS"},
-		{Path: ".status.restarts", TextAssertion: TextAssertion{Equals: "2"}},
+		{Path: ".status.restarts", TextAssertion: TextAssertion{Compare: condition.Compare{Equals: "2"}}},
 	}
 	assert.NoError(t, Assertions{JSON: a}.Check(doc))
 	assert.Equal(t, map[string]string{"UID": "abc", "RESTARTS": "2"}, a.Captured(doc))
-	assert.Nil(t, JSONAssertions{{Path: ".x", TextAssertion: TextAssertion{Equals: "1"}}}.Captured(doc))
+	assert.Nil(t, JSONAssertions{{Path: ".x", TextAssertion: TextAssertion{Compare: condition.Compare{Equals: "1"}}}}.Captured(doc))
 }

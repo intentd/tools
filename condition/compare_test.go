@@ -10,21 +10,21 @@ import (
 )
 
 func TestComparisons_NoneMeansExists(t *testing.T) {
-	op, _ := condition.ResolveOp(condition.Condition{Field: "spec.x"})
-	assert.Equal(t, condition.OpExists, op)
+	cmp, _ := condition.Condition{Field: "spec.x"}.Resolve()
+	assert.Equal(t, condition.OpExists, cmp.Op)
 }
 
 func TestComparisons_MoreThanOneRejected(t *testing.T) {
-	c := condition.Condition{Field: "spec.x", Min: "1", Max: "3"}
-	assert.Equal(t, []string{"min", "max"}, c.Declared())
-	err := c.CheckComparison()
+	c := condition.Condition{Field: "spec.x", Compare: condition.Compare{Min: 1, Max: 3}}
+	assert.Equal(t, []string{"min", "max"}, c.DeclaredNames())
+	err := c.Check()
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "declares min and max")
 }
 
 func TestComparisons_TypeOfMustBeAType(t *testing.T) {
-	assert.NoError(t, condition.Condition{Field: "spec.x", TypeOf: "slice"}.CheckComparison())
-	err := condition.Condition{Field: "spec.x", TypeOf: "list"}.CheckComparison()
+	assert.NoError(t, condition.Condition{Field: "spec.x", Compare: condition.Compare{TypeOf: "slice"}}.Check())
+	err := condition.Condition{Field: "spec.x", Compare: condition.Compare{TypeOf: "list"}}.Check()
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "map, slice, string, number, bool, null")
 }
@@ -38,17 +38,22 @@ func TestComparisonNames_FlagsThenValues(t *testing.T) {
 
 func TestResolve_FirstDeclaredWins(t *testing.T) {
 	yes := true
-	name, op, v := condition.Resolve(map[string]*bool{"unique": &yes}, map[string]string{"equals": "a"})
-	assert.Equal(t, "unique", name)
-	assert.Equal(t, condition.OpUnique, op)
-	assert.Empty(t, v)
+	cmp, v := condition.Compare{Unique: &yes, Equals: "a"}.Resolve()
+	assert.Equal(t, "unique", cmp.Name)
+	assert.Equal(t, condition.OpUnique, cmp.Op)
+	assert.Nil(t, v)
 }
 
-func TestApply_TextAndNumbers(t *testing.T) {
+func TestApply_Typed(t *testing.T) {
 	data := map[string]interface{}{"n": 5.0}
-	assert.True(t, condition.Apply(condition.OpGte, "5", "5", data, "n"))
-	assert.False(t, condition.Apply(condition.OpGt, "5", "x", data, "n"))
-	assert.True(t, condition.Apply(condition.OpNotBetween, "11", "1,10", data, "n"))
-	assert.True(t, condition.Apply(condition.OpTypeOf, "5", "number", data, "n"))
-	assert.True(t, condition.Apply(condition.OpIn, "", ",Pending", data, "missing"))
+	assert.True(t, condition.Apply(condition.OpGte, 5.0, 5, data, "n"))
+	assert.True(t, condition.Apply(condition.OpGte, "5", 5, data, "n"), "a template's text reads as the number")
+	assert.False(t, condition.Apply(condition.OpGt, 5, "x", data, "n"))
+	assert.True(t, condition.Apply(condition.OpNotBetween, 11, []any{1, 10}, data, "n"))
+	assert.True(t, condition.Apply(condition.OpTypeOf, 5.0, "number", data, "n"))
+	assert.True(t, condition.Apply(condition.OpIn, nil, []any{"", "Pending"}, data, "missing"))
+	assert.True(t, condition.Apply(condition.OpEquals, true, "true", data, "b"))
+	assert.True(t, condition.Apply(condition.OpEquals, 10, 10.0, data, "n"))
+	assert.False(t, condition.Apply(condition.OpEquals, "10", "010", data, "n"), "text compares as text")
+	assert.True(t, condition.Apply(condition.OpEquals, []any{"a"}, []any{"a"}, data, "l"))
 }

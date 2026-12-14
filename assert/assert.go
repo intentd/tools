@@ -68,47 +68,14 @@ func (a Assertions) Check(output string) error {
 	return nil
 }
 
-// TextAssertion compares an output, trimmed, by the condition operators.
-// Each comparison set must hold.
+// TextAssertion compares an output, trimmed, by the condition comparisons:
+// each one set must hold. The output compares as JSON when it is (a number,
+// a bool, a list), else as its text.
 type TextAssertion struct {
-	// Equals — the output is exactly this text.
-	Equals string `yaml:"equals,omitempty"`
-	// NotEquals — the output is not this text.
-	NotEquals string `yaml:"notEquals,omitempty"`
-	// Prefix — the output starts with this text.
-	Prefix string `yaml:"prefix,omitempty"`
-	// NotPrefix — the output does not start with this text.
-	NotPrefix string `yaml:"notPrefix,omitempty"`
-	// Suffix — the output ends with this text.
-	Suffix string `yaml:"suffix,omitempty"`
-	// NotSuffix — the output does not end with this text.
-	NotSuffix string `yaml:"notSuffix,omitempty"`
-	// Contains — the output contains this text.
-	Contains string `yaml:"contains,omitempty"`
-	// NotContains — the output does not contain this text.
-	NotContains string `yaml:"notContains,omitempty"`
-	// Regex — the output matches this RE2 pattern.
-	Regex string `yaml:"regex,omitempty"`
-	// GreaterThan — the output, as a number, is above this one (strict).
-	GreaterThan string `yaml:"greaterThan,omitempty"`
-	// LessThan — the output, as a number, is below this one (strict).
-	LessThan string `yaml:"lessThan,omitempty"`
-	// Min — the output, as a number, is at least this.
-	Min string `yaml:"min,omitempty"`
-	// Max — the output, as a number, is at most this.
-	Max string `yaml:"max,omitempty"`
-	// Between — the output, as a number, is inside an inclusive "min,max".
-	Between string `yaml:"between,omitempty"`
-	// NotBetween — the output, as a number, is outside an inclusive "min,max".
-	NotBetween string `yaml:"notBetween,omitempty"`
-	// In — the output is one of a comma-separated list.
-	In string `yaml:"in,omitempty"`
-	// NotIn — the output is none of a comma-separated list.
-	NotIn string `yaml:"notIn,omitempty"`
-	// Exists — true: the output is non-empty; false: it is empty.
-	Exists *bool `yaml:"exists,omitempty"`
-	// NotExists — true: the output is empty; false: it is non-empty.
-	NotExists *bool `yaml:"notExists,omitempty"`
+	// Compare is how the output must compare; several may be set, and each
+	// must hold.
+	condition.Compare `yaml:",inline"`
+
 	// Expr — expressions that must each come out true (one line, or a
 	// list): ${ … } is CEL, {{ … }} a template, both with KEL's functions.
 	// value is what is asserted on (a number, boolean, list or map when it
@@ -123,27 +90,9 @@ func (a TextAssertion) Absent() bool {
 	return (a.Exists != nil && !*a.Exists) || (a.NotExists != nil && *a.NotExists)
 }
 
-func (a TextAssertion) flagValues() map[string]*bool {
-	return map[string]*bool{"exists": a.Exists, "notExists": a.NotExists}
-}
-
-func (a TextAssertion) values() map[string]string {
-	return map[string]string{
-		"equals": a.Equals, "notEquals": a.NotEquals,
-		"prefix": a.Prefix, "notPrefix": a.NotPrefix,
-		"suffix": a.Suffix, "notSuffix": a.NotSuffix,
-		"contains": a.Contains, "notContains": a.NotContains,
-		"regex":       a.Regex,
-		"greaterThan": a.GreaterThan, "lessThan": a.LessThan,
-		"min": a.Min, "max": a.Max,
-		"between": a.Between, "notBetween": a.NotBetween,
-		"in": a.In, "notIn": a.NotIn,
-	}
-}
-
 // empty reports whether no comparison is set.
 func (a TextAssertion) empty() bool {
-	return len(a.Expr) == 0 && len(condition.Declared(a.flagValues(), a.values())) == 0
+	return len(a.Expr) == 0 && len(a.Declared()) == 0
 }
 
 // check returns an error naming the first comparison output fails, nil when
@@ -169,31 +118,37 @@ func (a TextAssertion) checkValue(output string, value, object any) error {
 		}
 	}
 	trimmed := strings.TrimSpace(output)
-	data := map[string]interface{}{"output": trimmed}
-	values := a.values()
-	for _, c := range condition.Declared(a.flagValues(), values) {
-		want := values[c.Name]
-		if condition.Apply(c.Op, trimmed, want, data, "output") {
+	var actual any = trimmed
+	if _, text := value.(string); !text && value != nil {
+		actual = value
+	}
+	data := map[string]interface{}{"output": actual}
+	for _, c := range a.Declared() {
+		want := a.Value(c.Name)
+		got := actual
+		if c.Op.ReadsText() {
+			got = trimmed // the output as written, not the document re-rendered
+		}
+		if condition.Apply(c.Op, got, want, data, "output") {
 			continue
 		}
-		if want == "" {
+		if want == nil {
 			return fmt.Errorf("output %q fails %s", trimmed, c.Name)
 		}
-		return fmt.Errorf("output %q fails %s %q", trimmed, c.Name, want)
+		if text, ok := want.(string); ok {
+			return fmt.Errorf("output %q fails %s %q", trimmed, c.Name, text)
+		}
+		return fmt.Errorf("output %q fails %s %v", trimmed, c.Name, want)
 	}
 	return nil
 }
 
-// AssertionNames returns the assertion fields a check can declare, in the
-// comparison table's order.
+// AssertionNames returns the comparisons a check can declare, in the
+// comparison table's order: all but unique, which compares across objects.
 func AssertionNames() []string {
-	var a TextAssertion
-	flagVals, values := a.flagValues(), a.values()
 	var out []string
 	for _, name := range condition.ComparisonNames() {
-		_, isFlag := flagVals[name]
-		_, isValue := values[name]
-		if isFlag || isValue {
+		if name != "unique" {
 			out = append(out, name)
 		}
 	}

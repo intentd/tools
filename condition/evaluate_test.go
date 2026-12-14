@@ -1,5 +1,5 @@
 // Tests for Evaluate, EvaluateOne, NavigateDotPath, NavigateRawPath,
-// ResolveOp (evaluate.go).
+// Resolve.
 package condition_test
 
 import (
@@ -98,69 +98,78 @@ func TestNavigateRawPath_BoolValue(t *testing.T) {
 	assert.Equal(t, true, condition.NavigateRawPath(data, "enabled"))
 }
 
-// ── ResolveOp ────────────────────────────────────────────────────────
+// ── Resolve ────────────────────────────────────────────────────────
 
-func TestResolveOp_Equals(t *testing.T) {
-	c := condition.Condition{Equals: "Ready"}
-	op, val := condition.ResolveOp(c)
+func TestResolve_Equals(t *testing.T) {
+	c := condition.Condition{Compare: condition.Compare{Equals: "Ready"}}
+	cmp, val := c.Resolve()
+	op := cmp.Op
 	assert.Equal(t, condition.OpEquals, op)
 	assert.Equal(t, "Ready", val)
 }
 
-func TestResolveOp_NotEquals(t *testing.T) {
-	c := condition.Condition{NotEquals: "Failed"}
-	op, val := condition.ResolveOp(c)
+func TestResolve_NotEquals(t *testing.T) {
+	c := condition.Condition{Compare: condition.Compare{NotEquals: "Failed"}}
+	cmp, val := c.Resolve()
+	op := cmp.Op
 	assert.Equal(t, condition.OpNotEquals, op)
 	assert.Equal(t, "Failed", val)
 }
 
-func TestResolveOp_Prefix(t *testing.T) {
-	c := condition.Condition{Prefix: "prod-"}
-	op, val := condition.ResolveOp(c)
+func TestResolve_Prefix(t *testing.T) {
+	c := condition.Condition{Compare: condition.Compare{Prefix: "prod-"}}
+	cmp, val := c.Resolve()
+	op := cmp.Op
 	assert.Equal(t, condition.OpPrefix, op)
 	assert.Equal(t, "prod-", val)
 }
 
-func TestResolveOp_Suffix(t *testing.T) {
-	c := condition.Condition{Suffix: "-v2"}
-	op, val := condition.ResolveOp(c)
+func TestResolve_Suffix(t *testing.T) {
+	c := condition.Condition{Compare: condition.Compare{Suffix: "-v2"}}
+	cmp, val := c.Resolve()
+	op := cmp.Op
 	assert.Equal(t, condition.OpSuffix, op)
 	assert.Equal(t, "-v2", val)
 }
 
-func TestResolveOp_Contains(t *testing.T) {
-	c := condition.Condition{Contains: "error"}
-	op, val := condition.ResolveOp(c)
+func TestResolve_Contains(t *testing.T) {
+	c := condition.Condition{Compare: condition.Compare{Contains: "error"}}
+	cmp, val := c.Resolve()
+	op := cmp.Op
 	assert.Equal(t, condition.OpContains, op)
 	assert.Equal(t, "error", val)
 }
 
-func TestResolveOp_GreaterThan(t *testing.T) {
-	c := condition.Condition{GreaterThan: "10"}
-	op, val := condition.ResolveOp(c)
+func TestResolve_GreaterThan(t *testing.T) {
+	c := condition.Condition{Compare: condition.Compare{GreaterThan: "10"}}
+	cmp, val := c.Resolve()
+	op := cmp.Op
 	assert.Equal(t, condition.OpGt, op)
 	assert.Equal(t, "10", val)
 }
 
-func TestResolveOp_LessThan(t *testing.T) {
-	c := condition.Condition{LessThan: "5"}
-	op, val := condition.ResolveOp(c)
+func TestResolve_LessThan(t *testing.T) {
+	c := condition.Condition{Compare: condition.Compare{LessThan: "5"}}
+	cmp, val := c.Resolve()
+	op := cmp.Op
 	assert.Equal(t, condition.OpLt, op)
 	assert.Equal(t, "5", val)
 }
 
-func TestResolveOp_ExplicitOperator(t *testing.T) {
-	c := condition.Condition{In: "a,b,c"}
-	op, val := condition.ResolveOp(c)
+func TestResolve_ExplicitOperator(t *testing.T) {
+	c := condition.Condition{Compare: condition.Compare{In: []any{"a", "b", "c"}}}
+	cmp, val := c.Resolve()
+	op := cmp.Op
 	assert.Equal(t, condition.OpIn, op)
-	assert.Equal(t, "a,b,c", val)
+	assert.Equal(t, []any{"a", "b", "c"}, val)
 }
 
-func TestResolveOp_Default(t *testing.T) {
+func TestResolve_Default(t *testing.T) {
 	c := condition.Condition{Field: "status.phase"}
-	op, val := condition.ResolveOp(c)
+	cmp, val := c.Resolve()
+	op := cmp.Op
 	assert.Equal(t, condition.OpExists, op)
-	assert.Equal(t, "", val)
+	assert.Nil(t, val)
 }
 
 // ── EvaluateOne — field operators ────────────────────────────────────────
@@ -175,247 +184,249 @@ func data(kv ...interface{}) map[string]interface{} {
 
 func TestEvaluateOne_Equals_Match(t *testing.T) {
 	d := data("phase", "Running")
-	c := condition.Condition{Field: "phase", Equals: "Running"}
+	c := condition.Condition{Field: "phase", Compare: condition.Compare{Equals: "Running"}}
 	assert.True(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_Equals_NoMatch(t *testing.T) {
 	d := data("phase", "Pending")
-	c := condition.Condition{Field: "phase", Equals: "Running"}
+	c := condition.Condition{Field: "phase", Compare: condition.Compare{Equals: "Running"}}
 	assert.False(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_NotEquals(t *testing.T) {
 	d := data("phase", "Pending")
-	c := condition.Condition{Field: "phase", NotEquals: "Running"}
+	c := condition.Condition{Field: "phase", Compare: condition.Compare{NotEquals: "Running"}}
 	assert.True(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_Contains(t *testing.T) {
 	d := data("message", "connection refused")
-	c := condition.Condition{Field: "message", Contains: "refused"}
+	c := condition.Condition{Field: "message", Compare: condition.Compare{Contains: "refused"}}
 	assert.True(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_Contains_NoMatch(t *testing.T) {
 	d := data("message", "all good")
-	c := condition.Condition{Field: "message", Contains: "error"}
+	c := condition.Condition{Field: "message", Compare: condition.Compare{Contains: "error"}}
 	assert.False(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_Prefix(t *testing.T) {
 	d := data("name", "prod-app")
-	c := condition.Condition{Field: "name", Prefix: "prod-"}
+	c := condition.Condition{Field: "name", Compare: condition.Compare{Prefix: "prod-"}}
 	assert.True(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_Prefix_NoMatch(t *testing.T) {
 	d := data("name", "dev-app")
-	c := condition.Condition{Field: "name", Prefix: "prod-"}
+	c := condition.Condition{Field: "name", Compare: condition.Compare{Prefix: "prod-"}}
 	assert.False(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_Suffix(t *testing.T) {
 	d := data("name", "app-v2")
-	c := condition.Condition{Field: "name", Suffix: "-v2"}
+	c := condition.Condition{Field: "name", Compare: condition.Compare{Suffix: "-v2"}}
 	assert.True(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_Exists_Present(t *testing.T) {
 	d := data("phase", "Running")
-	c := condition.Condition{Field: "phase", Exists: ptr.To(true)}
+	c := condition.Condition{Field: "phase", Compare: condition.Compare{Exists: ptr.To(true)}}
 	assert.True(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_Exists_Missing(t *testing.T) {
 	d := map[string]interface{}{}
-	c := condition.Condition{Field: "phase", Exists: ptr.To(true)}
+	c := condition.Condition{Field: "phase", Compare: condition.Compare{Exists: ptr.To(true)}}
 	assert.False(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_NotExists_Missing(t *testing.T) {
 	d := map[string]interface{}{}
-	c := condition.Condition{Field: "phase", NotExists: ptr.To(true)}
+	c := condition.Condition{Field: "phase", Compare: condition.Compare{NotExists: ptr.To(true)}}
 	assert.True(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_NotExists_Present(t *testing.T) {
 	d := data("phase", "Running")
-	c := condition.Condition{Field: "phase", NotExists: ptr.To(true)}
+	c := condition.Condition{Field: "phase", Compare: condition.Compare{NotExists: ptr.To(true)}}
 	assert.False(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_Gt_Pass(t *testing.T) {
 	d := data("replicas", "5")
-	c := condition.Condition{Field: "replicas", GreaterThan: "3"}
+	c := condition.Condition{Field: "replicas", Compare: condition.Compare{GreaterThan: "3"}}
 	assert.True(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_Gt_Fail(t *testing.T) {
 	d := data("replicas", "2")
-	c := condition.Condition{Field: "replicas", GreaterThan: "3"}
+	c := condition.Condition{Field: "replicas", Compare: condition.Compare{GreaterThan: "3"}}
 	assert.False(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_Gt_AbsentFieldTreatedAsZero(t *testing.T) {
 	d := map[string]interface{}{}
-	c := condition.Condition{Field: "count", GreaterThan: "0"}
+	c := condition.Condition{Field: "count", Compare: condition.Compare{GreaterThan: "0"}}
 	assert.False(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_Lt_Pass(t *testing.T) {
 	d := data("cpu", "50")
-	c := condition.Condition{Field: "cpu", LessThan: "80"}
+	c := condition.Condition{Field: "cpu", Compare: condition.Compare{LessThan: "80"}}
 	assert.True(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_In_Match(t *testing.T) {
 	d := data("env", "prod")
-	c := condition.Condition{Field: "env", In: "dev,staging,prod"}
+	c := condition.Condition{Field: "env", Compare: condition.Compare{In: []any{"dev", "staging", "prod"}}}
 	assert.True(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_In_NoMatch(t *testing.T) {
 	d := data("env", "test")
-	c := condition.Condition{Field: "env", In: "dev,staging,prod"}
+	c := condition.Condition{Field: "env", Compare: condition.Compare{In: []any{"dev", "staging", "prod"}}}
 	assert.False(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_NotIn_Match(t *testing.T) {
 	d := data("env", "canary")
-	c := condition.Condition{Field: "env", NotIn: "dev,staging,prod"}
+	c := condition.Condition{Field: "env", Compare: condition.Compare{NotIn: []any{"dev", "staging", "prod"}}}
 	assert.True(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_NotIn_NoMatch(t *testing.T) {
 	d := data("env", "prod")
-	c := condition.Condition{Field: "env", NotIn: "dev,staging,prod"}
+	c := condition.Condition{Field: "env", Compare: condition.Compare{NotIn: []any{"dev", "staging", "prod"}}}
 	assert.False(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_Gte_EqualBound(t *testing.T) {
 	d := data("replicas", "3")
-	c := condition.Condition{Field: "replicas", Min: "3"}
+	c := condition.Condition{Field: "replicas", Compare: condition.Compare{Min: "3"}}
 	assert.True(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_Gte_BelowBound(t *testing.T) {
 	d := data("replicas", "2")
-	c := condition.Condition{Field: "replicas", Min: "3"}
+	c := condition.Condition{Field: "replicas", Compare: condition.Compare{Min: "3"}}
 	assert.False(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_Lte_EqualBound(t *testing.T) {
 	d := data("cpu", "80")
-	c := condition.Condition{Field: "cpu", Max: "80"}
+	c := condition.Condition{Field: "cpu", Compare: condition.Compare{Max: "80"}}
 	assert.True(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_Lte_AboveBound(t *testing.T) {
 	d := data("cpu", "81")
-	c := condition.Condition{Field: "cpu", Max: "80"}
+	c := condition.Condition{Field: "cpu", Compare: condition.Compare{Max: "80"}}
 	assert.False(t, condition.EvaluateOne(d, c, nil))
 }
 
-func TestResolveOp_Min(t *testing.T) {
-	op, val := condition.ResolveOp(condition.Condition{Min: "1"})
+func TestResolve_Min(t *testing.T) {
+	cmp, val := condition.Condition{Compare: condition.Compare{Min: "1"}}.Resolve()
+	op := cmp.Op
 	assert.Equal(t, condition.OpGte, op)
 	assert.Equal(t, "1", val)
 }
 
-func TestResolveOp_Max(t *testing.T) {
-	op, val := condition.ResolveOp(condition.Condition{Max: "10"})
+func TestResolve_Max(t *testing.T) {
+	cmp, val := condition.Condition{Compare: condition.Compare{Max: "10"}}.Resolve()
+	op := cmp.Op
 	assert.Equal(t, condition.OpLte, op)
 	assert.Equal(t, "10", val)
 }
 
 func TestEvaluateOne_Min_EqualBound(t *testing.T) {
 	d := data("replicas", "1")
-	c := condition.Condition{Field: "replicas", Min: "1"}
+	c := condition.Condition{Field: "replicas", Compare: condition.Compare{Min: "1"}}
 	assert.True(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_Min_BelowBound(t *testing.T) {
 	d := data("replicas", "0")
-	c := condition.Condition{Field: "replicas", Min: "1"}
+	c := condition.Condition{Field: "replicas", Compare: condition.Compare{Min: "1"}}
 	assert.False(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_Max_EqualBound(t *testing.T) {
 	d := data("cpu", "80")
-	c := condition.Condition{Field: "cpu", Max: "80"}
+	c := condition.Condition{Field: "cpu", Compare: condition.Compare{Max: "80"}}
 	assert.True(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_Max_AboveBound(t *testing.T) {
 	d := data("cpu", "81")
-	c := condition.Condition{Field: "cpu", Max: "80"}
+	c := condition.Condition{Field: "cpu", Compare: condition.Compare{Max: "80"}}
 	assert.False(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_Between_Inside(t *testing.T) {
 	d := data("replicas", "5")
-	c := condition.Condition{Field: "replicas", Between: "1,10"}
+	c := condition.Condition{Field: "replicas", Compare: condition.Compare{Between: []any{"1", "10"}}}
 	assert.True(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_Between_AtBounds(t *testing.T) {
-	c := condition.Condition{Field: "replicas", Between: "1,10"}
+	c := condition.Condition{Field: "replicas", Compare: condition.Compare{Between: []any{"1", "10"}}}
 	assert.True(t, condition.EvaluateOne(data("replicas", "1"), c, nil))
 	assert.True(t, condition.EvaluateOne(data("replicas", "10"), c, nil))
 }
 
 func TestEvaluateOne_Between_Outside(t *testing.T) {
 	d := data("replicas", "11")
-	c := condition.Condition{Field: "replicas", Between: "1,10"}
+	c := condition.Condition{Field: "replicas", Compare: condition.Compare{Between: []any{"1", "10"}}}
 	assert.False(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_Between_MalformedRange(t *testing.T) {
 	d := data("replicas", "5")
-	c := condition.Condition{Field: "replicas", Between: "not,numbers"}
+	c := condition.Condition{Field: "replicas", Compare: condition.Compare{Between: []any{"not", "numbers"}}}
 	assert.False(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_NotBetween_Outside(t *testing.T) {
 	d := data("replicas", "11")
-	c := condition.Condition{Field: "replicas", NotBetween: "1,10"}
+	c := condition.Condition{Field: "replicas", Compare: condition.Compare{NotBetween: []any{"1", "10"}}}
 	assert.True(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_NotBetween_Inside(t *testing.T) {
 	d := data("replicas", "5")
-	c := condition.Condition{Field: "replicas", NotBetween: "1,10"}
+	c := condition.Condition{Field: "replicas", Compare: condition.Compare{NotBetween: []any{"1", "10"}}}
 	assert.False(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_NotContains_Match(t *testing.T) {
 	d := data("image", "myorg/app:latest")
-	c := condition.Condition{Field: "image", NotContains: "docker.io"}
+	c := condition.Condition{Field: "image", Compare: condition.Compare{NotContains: "docker.io"}}
 	assert.True(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_NotContains_NoMatch(t *testing.T) {
 	d := data("image", "docker.io/app:latest")
-	c := condition.Condition{Field: "image", NotContains: "docker.io"}
+	c := condition.Condition{Field: "image", Compare: condition.Compare{NotContains: "docker.io"}}
 	assert.False(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_Regex_Match(t *testing.T) {
 	d := data("name", "app-prod-01")
-	c := condition.Condition{Field: "name", Regex: `^app-\w+-\d+$`}
+	c := condition.Condition{Field: "name", Compare: condition.Compare{Regex: `^app-\w+-\d+$`}}
 	assert.True(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_Regex_NoMatch(t *testing.T) {
 	d := data("name", "APP")
-	c := condition.Condition{Field: "name", Regex: `^app-\w+-\d+$`}
+	c := condition.Condition{Field: "name", Compare: condition.Compare{Regex: `^app-\w+-\d+$`}}
 	assert.False(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_Regex_InvalidPattern(t *testing.T) {
 	d := data("name", "app")
-	c := condition.Condition{Field: "name", Regex: `(unclosed`}
+	c := condition.Condition{Field: "name", Compare: condition.Compare{Regex: `(unclosed`}}
 	assert.False(t, condition.EvaluateOne(d, c, nil))
 }
 
@@ -423,7 +434,7 @@ func TestEvaluateOne_TypeOf_Map(t *testing.T) {
 	d := map[string]interface{}{
 		"spec": map[string]interface{}{"key": "val"},
 	}
-	c := condition.Condition{Field: "spec", TypeOf: "map"}
+	c := condition.Condition{Field: "spec", Compare: condition.Compare{TypeOf: "map"}}
 	assert.True(t, condition.EvaluateOne(d, c, nil))
 }
 
@@ -431,43 +442,43 @@ func TestEvaluateOne_TypeOf_List(t *testing.T) {
 	d := map[string]interface{}{
 		"items": []interface{}{"a", "b"},
 	}
-	c := condition.Condition{Field: "items", TypeOf: "slice"}
+	c := condition.Condition{Field: "items", Compare: condition.Compare{TypeOf: "slice"}}
 	assert.True(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_TypeOf_String(t *testing.T) {
 	d := data("phase", "Running")
-	c := condition.Condition{Field: "phase", TypeOf: "string"}
+	c := condition.Condition{Field: "phase", Compare: condition.Compare{TypeOf: "string"}}
 	assert.True(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_TypeOf_Bool(t *testing.T) {
 	d := map[string]interface{}{"enabled": true}
-	c := condition.Condition{Field: "enabled", TypeOf: "bool"}
+	c := condition.Condition{Field: "enabled", Compare: condition.Compare{TypeOf: "bool"}}
 	assert.True(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_TypeOf_Number(t *testing.T) {
 	d := map[string]interface{}{"replicas": 3}
-	c := condition.Condition{Field: "replicas", TypeOf: "number"}
+	c := condition.Condition{Field: "replicas", Compare: condition.Compare{TypeOf: "number"}}
 	assert.True(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_TypeOf_Null(t *testing.T) {
 	d := map[string]interface{}{"field": nil}
-	c := condition.Condition{Field: "field", TypeOf: "null"}
+	c := condition.Condition{Field: "field", Compare: condition.Compare{TypeOf: "null"}}
 	assert.True(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_TypeOf_Explicit(t *testing.T) {
 	d := data("phase", "Running")
-	c := condition.Condition{Field: "phase", TypeOf: "string"}
+	c := condition.Condition{Field: "phase", Compare: condition.Compare{TypeOf: "string"}}
 	assert.True(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_Unique_AlwaysTrue(t *testing.T) {
 	d := data("name", "foo")
-	c := condition.Condition{Field: "name", Unique: ptr.To(true)}
+	c := condition.Condition{Field: "name", Compare: condition.Compare{Unique: ptr.To(true)}}
 	assert.True(t, condition.EvaluateOne(d, c, nil))
 }
 
@@ -480,8 +491,8 @@ func TestEvaluate_EmptyBothPasses(t *testing.T) {
 func TestEvaluate_AllOfAllPass(t *testing.T) {
 	d := data("phase", "Running", "env", "prod")
 	allOf := condition.Conditions{
-		{Field: "phase", Equals: "Running"},
-		{Field: "env", Equals: "prod"},
+		{Field: "phase", Compare: condition.Compare{Equals: "Running"}},
+		{Field: "env", Compare: condition.Compare{Equals: "prod"}},
 	}
 	assert.True(t, condition.Evaluate(d, allOf, nil, nil))
 }
@@ -489,8 +500,8 @@ func TestEvaluate_AllOfAllPass(t *testing.T) {
 func TestEvaluate_AllOfOneFails(t *testing.T) {
 	d := data("phase", "Pending", "env", "prod")
 	allOf := condition.Conditions{
-		{Field: "phase", Equals: "Running"},
-		{Field: "env", Equals: "prod"},
+		{Field: "phase", Compare: condition.Compare{Equals: "Running"}},
+		{Field: "env", Compare: condition.Compare{Equals: "prod"}},
 	}
 	assert.False(t, condition.Evaluate(d, allOf, nil, nil))
 }
@@ -498,8 +509,8 @@ func TestEvaluate_AllOfOneFails(t *testing.T) {
 func TestEvaluate_OrOneMatches(t *testing.T) {
 	d := data("phase", "Failed")
 	or := condition.Conditions{
-		{Field: "phase", Equals: "Failed"},
-		{Field: "phase", Equals: "Succeeded"},
+		{Field: "phase", Compare: condition.Compare{Equals: "Failed"}},
+		{Field: "phase", Compare: condition.Compare{Equals: "Succeeded"}},
 	}
 	assert.True(t, condition.Evaluate(d, nil, or, nil))
 }
@@ -507,28 +518,28 @@ func TestEvaluate_OrOneMatches(t *testing.T) {
 func TestEvaluate_OrNoneMatch(t *testing.T) {
 	d := data("phase", "Running")
 	or := condition.Conditions{
-		{Field: "phase", Equals: "Failed"},
-		{Field: "phase", Equals: "Succeeded"},
+		{Field: "phase", Compare: condition.Compare{Equals: "Failed"}},
+		{Field: "phase", Compare: condition.Compare{Equals: "Succeeded"}},
 	}
 	assert.False(t, condition.Evaluate(d, nil, or, nil))
 }
 
 func TestEvaluate_BothMustPass(t *testing.T) {
 	d := data("env", "prod", "phase", "Failed")
-	allOf := condition.Conditions{{Field: "env", Equals: "prod"}}
+	allOf := condition.Conditions{{Field: "env", Compare: condition.Compare{Equals: "prod"}}}
 	or := condition.Conditions{
-		{Field: "phase", Equals: "Failed"},
-		{Field: "phase", Equals: "Succeeded"},
+		{Field: "phase", Compare: condition.Compare{Equals: "Failed"}},
+		{Field: "phase", Compare: condition.Compare{Equals: "Succeeded"}},
 	}
 	assert.True(t, condition.Evaluate(d, allOf, or, nil))
 }
 
 func TestEvaluate_AllOfPassOrFails(t *testing.T) {
 	d := data("env", "prod", "phase", "Running")
-	allOf := condition.Conditions{{Field: "env", Equals: "prod"}}
+	allOf := condition.Conditions{{Field: "env", Compare: condition.Compare{Equals: "prod"}}}
 	or := condition.Conditions{
-		{Field: "phase", Equals: "Failed"},
-		{Field: "phase", Equals: "Succeeded"},
+		{Field: "phase", Compare: condition.Compare{Equals: "Failed"}},
+		{Field: "phase", Compare: condition.Compare{Equals: "Succeeded"}},
 	}
 	assert.False(t, condition.Evaluate(d, allOf, or, nil))
 }
@@ -568,28 +579,28 @@ func (f *fakeUniqueChecker) IsUnique(field, value, selfNamespace, selfName strin
 
 func TestEvaluateOne_Unique_NoCheckerInjected_AlwaysPasses(t *testing.T) {
 	d := data("domain", "a.example.com")
-	c := condition.Condition{Field: "domain", Unique: ptr.To(true)}
+	c := condition.Condition{Field: "domain", Compare: condition.Compare{Unique: ptr.To(true)}}
 	assert.True(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_Unique_CheckerReportsUnique(t *testing.T) {
 	d := data("domain", "a.example.com")
 	d[condition.UniquenessCheckerKey] = &fakeUniqueChecker{unique: true}
-	c := condition.Condition{Field: "domain", Unique: ptr.To(true)}
+	c := condition.Condition{Field: "domain", Compare: condition.Compare{Unique: ptr.To(true)}}
 	assert.True(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_Unique_CheckerReportsDuplicate(t *testing.T) {
 	d := data("domain", "shared.example.com")
 	d[condition.UniquenessCheckerKey] = &fakeUniqueChecker{unique: false}
-	c := condition.Condition{Field: "domain", Unique: ptr.To(true)}
+	c := condition.Condition{Field: "domain", Compare: condition.Compare{Unique: ptr.To(true)}}
 	assert.False(t, condition.EvaluateOne(d, c, nil))
 }
 
 func TestEvaluateOne_Unique_CheckerErrors_FailsOpen(t *testing.T) {
 	d := data("domain", "a.example.com")
 	d[condition.UniquenessCheckerKey] = &fakeUniqueChecker{err: errors.New("list failed")}
-	c := condition.Condition{Field: "domain", Unique: ptr.To(true)}
+	c := condition.Condition{Field: "domain", Compare: condition.Compare{Unique: ptr.To(true)}}
 	assert.True(t, condition.EvaluateOne(d, c, nil))
 }
 

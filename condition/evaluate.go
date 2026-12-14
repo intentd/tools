@@ -2,16 +2,19 @@ package condition
 
 import (
 	"fmt"
+	"reflect"
 	"regexp"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/intentd/tools/structured"
 )
 
-// TemplateEvaluator resolves a template expression against the data being
-// tested. It returns (result, true) on success and ("", false) on any error.
-// nil turns template evaluation off.
-type TemplateEvaluator func(tmpl string) (string, bool)
+// Evaluator resolves an expression ({{ }} or ${ }) against the data being
+// tested: a template's text, a CEL expression's typed value. ok is false on
+// any error. nil turns expressions off.
+type Evaluator func(expr string) (value any, ok bool)
 
 // cronWindowsKey is where a caller that tracks cron windows puts their state:
 // data[cronWindowsKey][cronExpr] = "true" or "false". Without it a cron
@@ -20,7 +23,7 @@ const cronWindowsKey = "_cronWindows"
 
 // Evaluate reports whether every condition in allOf passes and, when or is
 // set, at least one of or does. Empty lists pass.
-func Evaluate(data map[string]interface{}, allOf, or Conditions, eval TemplateEvaluator) bool {
+func Evaluate(data map[string]interface{}, allOf, or Conditions, eval Evaluator) bool {
 	for _, c := range allOf {
 		if !EvaluateOne(data, c, eval) {
 			return false
@@ -42,7 +45,7 @@ func Evaluate(data map[string]interface{}, allOf, or Conditions, eval TemplateEv
 // A Field or comparison value written as a template is resolved by eval
 // first. Time conditions (time, dayOfWeek, cron) read the wall clock, not
 // data.
-func EvaluateOne(data map[string]interface{}, c Condition, eval TemplateEvaluator) bool {
+func EvaluateOne(data map[string]interface{}, c Condition, eval Evaluator) bool {
 	result := evaluateOne(data, c, eval)
 	if c.Negate {
 		return !result
@@ -50,100 +53,263 @@ func EvaluateOne(data map[string]interface{}, c Condition, eval TemplateEvaluato
 	return result
 }
 
-func evaluateOne(data map[string]interface{}, c Condition, eval TemplateEvaluator) bool {
+func evaluateOne(data map[string]interface{}, c Condition, eval Evaluator) bool {
 	if c.Time != nil || c.DayOfWeek != nil || c.Cron != "" {
 		return clockHolds(data, c, time.Now())
 	}
+	cmp, expected := c.Resolve()
 
-	op, expected := ResolveOp(c)
-
-	// A comparison value written as a template: equals: "{{ .spec.image }}".
-	if structured.IsTemplate(expected) && eval != nil {
-		if resolved, ok := eval(expected); ok {
-			expected = resolved
+	// A comparison value written as an expression: equals: "{{ .spec.image }}".
+	if s, ok := expected.(string); ok && structured.IsExpression(s) && eval != nil {
+		if v, ok := eval(s); ok {
+			expected = v
 		}
 	}
 
-	// A field written as a template is compared by its result; one that
+	// A field written as an expression is compared by its result; one that
 	// fails to resolve fails, as a missing path does.
-	if structured.IsTemplate(c.Field) && eval != nil {
-		result, ok := eval(c.Field)
+	if structured.IsExpression(c.Field) && eval != nil {
+		actual, ok := eval(c.Field)
 		if !ok {
 			return false
 		}
-		return Apply(op, result, expected, data, c.Field)
+		return Apply(cmp.Op, actual, expected, data, c.Field)
 	}
-
-	return Apply(op, NavigateDotPath(data, c.Field), expected, data, c.Field)
+	return Apply(cmp.Op, NavigateRawPath(data, c.Field), expected, data, c.Field)
 }
 
-// Apply compares fieldVal, the value at field in data, with expected by op.
-// unique and typeOf read field from data; the rest compare the strings. A
-// number that does not parse fails, except an empty field, which is 0.
-func Apply(op Operator, fieldVal, expected string, data map[string]interface{}, field string) bool {
+// Apply compares actual, the value at field in data, with expected by op,
+// each as its type: numbers as numbers, bools as bools, lists and maps by
+// their members. Text from a template compares as the number or bool the
+// other side is. contains, prefix, suffix and regex read both as text. An
+// absent value is 0 to the number comparisons; anything else that is not a
+// number fails them. unique reads field from data.
+func Apply(op Operator, actual, expected any, data map[string]interface{}, field string) bool {
 	switch op {
 	case OpExists:
-		return fieldVal != "" && fieldVal != "<no value>"
+		return !absent(actual)
 	case OpNotExists:
-		return fieldVal == "" || fieldVal == "<no value>"
+		return absent(actual)
+	case OpEmpty:
+		return Empty(actual)
+	case OpNotEmpty:
+		return !Empty(actual)
 	case OpEquals:
-		return fieldVal == expected
+		return Equal(actual, expected)
 	case OpNotEquals:
-		return fieldVal != expected
+		return !Equal(actual, expected)
 	case OpContains:
-		return contains(fieldVal, expected)
+		return strings.Contains(Text(actual), Text(expected))
 	case OpNotContains:
-		return !contains(fieldVal, expected)
+		return !strings.Contains(Text(actual), Text(expected))
 	case OpRegex:
-		re, err := regexp.Compile(expected)
+		re, err := regexp.Compile(Text(expected))
 		if err != nil {
 			return false
 		}
-		return re.MatchString(fieldVal)
+		return re.MatchString(Text(actual))
 	case OpPrefix:
-		return hasPrefix(fieldVal, expected)
+		return strings.HasPrefix(Text(actual), Text(expected))
 	case OpNotPrefix:
-		return !hasPrefix(fieldVal, expected)
+		return !strings.HasPrefix(Text(actual), Text(expected))
 	case OpSuffix:
-		return hasSuffix(fieldVal, expected)
+		return strings.HasSuffix(Text(actual), Text(expected))
 	case OpNotSuffix:
-		return !hasSuffix(fieldVal, expected)
+		return !strings.HasSuffix(Text(actual), Text(expected))
 	case OpGt, OpLt, OpGte, OpLte:
-		fv, _ := parseFloat(fieldVal) // absent = 0
-		ev, err := parseFloat(expected)
-		if err != nil {
+		a, ok := operand(actual)
+		e, eok := Number(expected)
+		if !ok || !eok {
 			return false
 		}
 		switch op {
 		case OpGt:
-			return fv > ev
+			return a > e
 		case OpLt:
-			return fv < ev
+			return a < e
 		case OpGte:
-			return fv >= ev
+			return a >= e
 		}
-		return fv <= ev
-	case OpIn:
-		return inList(fieldVal, expected)
-	case OpNotIn:
-		return !inList(fieldVal, expected)
+		return a <= e
+	case OpIn, OpNotIn:
+		in := false
+		for _, m := range members(expected) {
+			if Equal(actual, m) {
+				in = true
+				break
+			}
+		}
+		return in == (op == OpIn)
 	case OpBetween, OpNotBetween:
-		lo, hi, ok := ParseBetween(expected)
-		if !ok {
+		r := members(expected)
+		if len(r) != 2 {
 			return false
 		}
-		fv, err := parseFloat(fieldVal)
-		if err != nil {
+		lo, lok := Number(r[0])
+		hi, hok := Number(r[1])
+		a, ok := Number(actual)
+		if !lok || !hok || !ok {
 			return false
 		}
-		inside := fv >= lo && fv <= hi
-		return inside == (op == OpBetween)
+		return (a >= lo && a <= hi) == (op == OpBetween)
 	case OpUnique:
-		return IsUnique(data, field, fieldVal)
+		return IsUnique(data, field, Text(actual))
 	case OpTypeOf:
-		return TypeOf(NavigateRawPath(data, field)) == expected
+		return TypeOf(actual) == Text(expected)
 	}
 	return false
+}
+
+// Equal reports whether a and b are the same value: as numbers when either
+// is one, as bools when either is one (text that reads as one counts), as
+// text when both are, otherwise member by member. Absent equals "".
+func Equal(a, b any) bool {
+	if absent(a) || absent(b) {
+		return absent(a) && absent(b)
+	}
+	if isNumber(a) || isNumber(b) {
+		x, xok := Number(a)
+		y, yok := Number(b)
+		return xok && yok && x == y
+	}
+	if x, ok := a.(bool); ok {
+		y, ok := boolOf(b)
+		return ok && x == y
+	}
+	if y, ok := b.(bool); ok {
+		x, ok := boolOf(a)
+		return ok && x == y
+	}
+	as, aText := a.(string)
+	bs, bText := b.(string)
+	switch {
+	case aText && bText:
+		return as == bs
+	case aText || bText:
+		return Text(a) == Text(b)
+	}
+	return reflect.DeepEqual(a, b)
+}
+
+// Empty reports whether v is empty whatever its type: absent, null, "", a
+// list or map with nothing in it, or a template's text for one ([], {},
+// map[]).
+func Empty(v any) bool {
+	if s, ok := v.(string); ok {
+		switch strings.TrimSpace(s) {
+		case "", "<no value>", "<nil>", "null", "[]", "{}", "map[]":
+			return true
+		}
+		return false
+	}
+	if v == nil {
+		return true
+	}
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
+	case reflect.Slice, reflect.Array, reflect.Map:
+		return rv.Len() == 0
+	case reflect.Pointer, reflect.Interface:
+		return rv.IsNil()
+	}
+	return false
+}
+
+// Text is v as text: a string as it is, nothing as "", anything else as Go
+// prints it.
+func Text(v any) string {
+	switch t := v.(type) {
+	case nil:
+		return ""
+	case string:
+		if t == "<no value>" {
+			return ""
+		}
+		return t
+	}
+	return fmt.Sprint(v)
+}
+
+// Number is v as a number: any Go number, or text that reads as one.
+func Number(v any) (float64, bool) {
+	switch t := v.(type) {
+	case int:
+		return float64(t), true
+	case int8:
+		return float64(t), true
+	case int16:
+		return float64(t), true
+	case int32:
+		return float64(t), true
+	case int64:
+		return float64(t), true
+	case uint:
+		return float64(t), true
+	case uint8:
+		return float64(t), true
+	case uint16:
+		return float64(t), true
+	case uint32:
+		return float64(t), true
+	case uint64:
+		return float64(t), true
+	case float32:
+		return float64(t), true
+	case float64:
+		return t, true
+	case string:
+		f, err := strconv.ParseFloat(strings.TrimSpace(t), 64)
+		return f, err == nil
+	}
+	return 0, false
+}
+
+// operand is actual as a number for the number comparisons: absent is 0,
+// as Kubernetes omits a zero.
+func operand(actual any) (float64, bool) {
+	if absent(actual) {
+		return 0, true
+	}
+	return Number(actual)
+}
+
+func isNumber(v any) bool {
+	if _, ok := v.(string); ok {
+		return false
+	}
+	_, ok := Number(v)
+	return ok
+}
+
+func boolOf(v any) (bool, bool) {
+	switch t := v.(type) {
+	case bool:
+		return t, true
+	case string:
+		b, err := strconv.ParseBool(strings.TrimSpace(t))
+		return b, err == nil
+	}
+	return false, false
+}
+
+// absent reports a value that isn't there: nil, "" or a template's
+// missing-key text.
+func absent(v any) bool {
+	switch t := v.(type) {
+	case nil:
+		return true
+	case string:
+		return t == "" || t == "<no value>"
+	}
+	return false
+}
+
+// members is a list value's members, nil when v is not a list.
+func members(v any) []any {
+	if l, ok := v.([]any); ok {
+		return l
+	}
+	return nil
 }
 
 // NavigateRawPath returns the value at a dot-notation path in m, nil when
@@ -176,81 +342,6 @@ func NavigateDotPath(m map[string]interface{}, path string) string {
 	default:
 		return fmt.Sprintf("%v", v)
 	}
-}
-
-// ParseBetween splits a "min,max" pair into two inclusive bounds. ok is
-// false unless it is exactly two numbers.
-func ParseBetween(expected string) (lo, hi float64, ok bool) {
-	parts := splitComma(expected)
-	if len(parts) != 2 {
-		return 0, 0, false
-	}
-	var err error
-	if lo, err = parseFloat(trimSpace(parts[0])); err != nil {
-		return 0, 0, false
-	}
-	if hi, err = parseFloat(trimSpace(parts[1])); err != nil {
-		return 0, 0, false
-	}
-	return lo, hi, true
-}
-
-func inList(value, list string) bool {
-	for _, v := range splitComma(list) {
-		if trimSpace(v) == value {
-			return true
-		}
-	}
-	return false
-}
-
-func splitComma(s string) []string {
-	var parts []string
-	start := 0
-	for i := 0; i < len(s); i++ {
-		if s[i] == ',' {
-			parts = append(parts, s[start:i])
-			start = i + 1
-		}
-	}
-	return append(parts, s[start:])
-}
-
-// trimSpace trims spaces and tabs only.
-func trimSpace(s string) string {
-	start, end := 0, len(s)
-	for start < end && (s[start] == ' ' || s[start] == '\t') {
-		start++
-	}
-	for end > start && (s[end-1] == ' ' || s[end-1] == '\t') {
-		end--
-	}
-	return s[start:end]
-}
-
-func contains(s, sub string) bool {
-	if len(sub) > len(s) {
-		return false
-	}
-	for i := 0; i <= len(s)-len(sub); i++ {
-		if s[i:i+len(sub)] == sub {
-			return true
-		}
-	}
-	return false
-}
-
-func hasPrefix(s, p string) bool { return len(s) >= len(p) && s[:len(p)] == p }
-func hasSuffix(s, p string) bool { return len(s) >= len(p) && s[len(s)-len(p):] == p }
-
-// parseFloat reads an empty string as 0: Kubernetes omits zero integers.
-func parseFloat(s string) (float64, error) {
-	if s == "" {
-		return 0, nil
-	}
-	var f float64
-	_, err := fmt.Sscanf(s, "%f", &f)
-	return f, err
 }
 
 // clockHolds reports whether every clock field c sets holds at now: a

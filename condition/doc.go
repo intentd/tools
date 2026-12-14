@@ -10,10 +10,11 @@
 //	  - field: spec.tier
 //	    equals: gold
 //	  - field: spec.replicas
-//	    greaterThan: "3"
+//	    greaterThan: 3
 //
-// A field or comparison value written as a template is resolved by the
-// TemplateEvaluator the caller passes. The comparison table is exported so
-// other declarations that compare a field the same way (a validation rule, a
-// text assertion) share its names and operators.
+// Values keep their YAML types and compare as them. A field or comparison
+// value written as an expression ({{ }} or ${ }) is resolved by the
+// Evaluator the caller passes. Compare holds the comparison, so other
+// declarations that compare a value the same way (a validation rule, a text
+// assertion) embed it.
 package condition
