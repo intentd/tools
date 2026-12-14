@@ -1,12 +1,12 @@
 module github.com/intentd/tools
 
-go 1.27.4
+go 1.27.5
 
 require (
 	cel.dev/cel-go v0.33.2
 	github.com/google/uuid v1.6.0
-	github.com/intentd/kel v0.1.3
-	github.com/intentd/kel/cel v0.1.0
+	github.com/intentd/kel v0.2.1
+	github.com/intentd/kel/cel v0.2.0
 	github.com/invopop/jsonschema v0.14.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/redis/go-redis/v9 v9.23.0

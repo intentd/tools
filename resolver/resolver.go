@@ -132,9 +132,18 @@ func (r *Resolver) Render(tmpl string) (string, bool) {
 	return out, true
 }
 
-// Evaluator returns a condition.TemplateEvaluator bound to r, so a
-// condition's field or value written as a template is resolved by r.
-func (r *Resolver) Evaluator() condition.TemplateEvaluator { return r.Render }
+// Evaluator returns a condition.Evaluator bound to r, so a condition's field
+// or value written as an expression is resolved by r: a CEL expression to
+// its typed value, a template to its text.
+func (r *Resolver) Evaluator() condition.Evaluator {
+	return func(expr string) (any, bool) {
+		if structured.IsCEL(expr) {
+			v, err := r.Eval(structured.CELExpression(expr))
+			return v, err == nil
+		}
+		return r.Render(expr)
+	}
+}
 
 // Evaluate evaluates when (all must pass) and or (one must pass) against
 // r's data, resolving templates in them with r.
@@ -258,7 +267,8 @@ type Function struct {
 
 // Functions returns base plus each fn compiled under its name. A function is
 // evaluated against data() when called, so it sees the data of the moment;
-// it may call base functions and the other fns. Its result is "true" or
+// it may call base functions and the other fns. An expression written as
+// ${ } is CEL, evaluated as Eval does; a template's result is "true" or
 // "false" as a bool, otherwise the text.
 func Functions(base template.FuncMap, data func() map[string]any, fns ...Function) template.FuncMap {
 	merged := make(template.FuncMap, len(base)+len(fns))
@@ -266,6 +276,13 @@ func Functions(base template.FuncMap, data func() map[string]any, fns ...Functio
 	for _, fn := range fns {
 		expr := fn.Expression
 		merged[fn.Name] = func() any {
+			if structured.IsCEL(expr) {
+				v, err := New(data(), merged).Eval(structured.CELExpression(expr))
+				if err != nil {
+					return ""
+				}
+				return v
+			}
 			tmpl, err := template.New("").Option("missingkey=zero").Funcs(merged).Parse(expr)
 			if err != nil {
 				return ""

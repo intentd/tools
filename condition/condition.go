@@ -8,72 +8,16 @@ import (
 )
 
 // Condition is one test against a data map. Field is a dot-notation path
-// (spec.environment, metadata.name, metrics.queueDepth) and the comparison
-// fields say what its value must be. A condition sets at most one comparison;
-// with none it means exists.
+// (spec.environment, metadata.name, metrics.queueDepth), or an expression,
+// and Compare says how its value must compare. A condition sets at most one
+// comparison; with none it means exists.
 type Condition struct {
 	// Field — dot-notation path to the value tested, e.g. "spec.environment",
-	// "metrics.queueDepth". A template expression is resolved first.
+	// "metrics.queueDepth". An expression ({{ }} or ${ }) is resolved first.
 	Field string `yaml:"field" validate:"required" json:"field"`
 
-	// Equals passes when the field's value is exactly this text.
-	Equals string `yaml:"equals,omitempty" json:"equals,omitempty"`
-	// NotEquals passes when the field's value is not this text.
-	NotEquals string `yaml:"notEquals,omitempty" json:"notEquals,omitempty"`
-	// Contains passes when the field's value contains this text.
-	Contains string `yaml:"contains,omitempty" json:"contains,omitempty"`
-	// NotContains passes when the field's value does not contain this text.
-	NotContains string `yaml:"notContains,omitempty" json:"notContains,omitempty"`
-	// Regex passes when the field's value matches this RE2 pattern.
-	Regex string `yaml:"regex,omitempty" json:"regex,omitempty"`
-	// Prefix passes when the field's value starts with this text.
-	Prefix string `yaml:"prefix,omitempty" json:"prefix,omitempty"`
-	// NotPrefix passes when the field's value does not start with this text.
-	NotPrefix string `yaml:"notPrefix,omitempty" json:"notPrefix,omitempty"`
-	// Suffix passes when the field's value ends with this text.
-	Suffix string `yaml:"suffix,omitempty" json:"suffix,omitempty"`
-	// NotSuffix passes when the field's value does not end with this text.
-	NotSuffix string `yaml:"notSuffix,omitempty" json:"notSuffix,omitempty"`
-
-	// Exists, when true, passes when the field is present and non-empty;
-	// false is notExists: true. A condition with no comparison at all means
-	// exists.
-	Exists *bool `yaml:"exists,omitempty" json:"exists,omitempty"`
-
-	// NotExists, when true, passes when the field is absent or empty;
-	// false is exists: true.
-	NotExists *bool `yaml:"notExists,omitempty" json:"notExists,omitempty"`
-
-	// Unique, when true, passes when no other object has the same value at
-	// Field. Always passes where no UniquenessChecker is in the data.
-	Unique *bool `yaml:"unique,omitempty" json:"unique,omitempty"`
-
-	// TypeOf passes when the field's value has this type: map, slice,
-	// string, number, bool or null.
-	TypeOf FieldType `yaml:"typeOf,omitempty" json:"typeOf,omitempty"`
-
-	// GreaterThan passes when the field's number is above this one (strict).
-	GreaterThan string `yaml:"greaterThan,omitempty" json:"greaterThan,omitempty"`
-	// LessThan passes when the field's number is below this one (strict).
-	LessThan string `yaml:"lessThan,omitempty" json:"lessThan,omitempty"`
-
-	// Min is an inclusive lower bound: the field's number is at least this.
-	Min string `yaml:"min,omitempty" json:"min,omitempty"`
-
-	// Max is an inclusive upper bound: the field's number is at most this.
-	Max string `yaml:"max,omitempty" json:"max,omitempty"`
-
-	// Between passes when the field's number is inside an inclusive "min,max" range.
-	Between string `yaml:"between,omitempty" json:"between,omitempty"`
-
-	// NotBetween passes when the field's number is outside an inclusive "min,max" range.
-	NotBetween string `yaml:"notBetween,omitempty" json:"notBetween,omitempty"`
-
-	// In passes when the field's value is one of a comma-separated list.
-	In string `yaml:"in,omitempty" json:"in,omitempty"`
-
-	// NotIn passes when the field's value is none of a comma-separated list.
-	NotIn string `yaml:"notIn,omitempty" json:"notIn,omitempty"`
+	// Compare is how the field's value must compare: one comparison.
+	Compare `yaml:",inline"`
 
 	// ── Time-based fields ──────────────────────────────────────────────────
 
@@ -111,11 +55,10 @@ type Condition struct {
 
 type Conditions []Condition
 
-// Expressions returns what a template or path in the condition can be
-// written in: its field and the operand it compares with (one, resolved from
-// the comparison fields by ResolveOp).
+// Expressions returns what in the condition can be written as an
+// expression: its field, and the value it compares with when that is text.
 func (c Condition) Expressions() []string {
-	if _, operand := ResolveOp(c); operand != "" {
+	if operand := c.Operand(); operand != "" {
 		return []string{c.Field, operand}
 	}
 	return []string{c.Field}
@@ -125,7 +68,8 @@ func (c Condition) Expressions() []string {
 type Operator string
 
 const (
-	// OpEquals — field value exactly equals the condition value (string comparison)
+	// OpEquals — the value equals the condition's, compared as its type:
+	// numbers as numbers, bools as bools, text as text.
 	OpEquals Operator = "equals"
 
 	// OpNotEquals — field value does not equal the condition value
@@ -146,10 +90,10 @@ const (
 	// OpNotSuffix — field value does not end with the condition value
 	OpNotSuffix Operator = "notSuffix"
 
-	// OpExists — the field is present and non-empty. Value is ignored.
+	// OpExists — the value is present: not absent, null or "".
 	OpExists Operator = "exists"
 
-	// OpNotExists — the field is absent or empty. Value is ignored.
+	// OpNotExists — the value is absent, null or "".
 	//   when:
 	//     - field: status.phase
 	//       notExists: true
@@ -167,14 +111,14 @@ const (
 	// OpLte — field value is numerically less than or equal to condition value
 	OpLte Operator = "lte"
 
-	// OpIn — field value is one of a comma-separated list. An empty entry
-	// matches an empty field:
+	// OpIn — the value equals one of a list. An empty entry matches an
+	// absent value:
 	//   when:
 	//     - field: status.phase
-	//       in: ",Pending"   # empty or "Pending"
+	//       in: ["", Pending]   # absent or "Pending"
 	OpIn Operator = "in"
 
-	// OpNotIn — field value is none of a comma-separated list.
+	// OpNotIn — the value equals none of a list.
 	OpNotIn Operator = "notIn"
 
 	// OpNotContains — field value does not contain the condition value as a substring
@@ -185,24 +129,37 @@ const (
 	// erroring, same as a non-numeric gt/lt value.
 	OpRegex Operator = "regex"
 
-	// OpBetween — field value is numerically within an inclusive range.
-	// Value is a comma-separated "min,max" pair.
+	// OpBetween — the value is a number within an inclusive [min, max]:
 	//   when:
 	//     - field: spec.replicas
-	//       between: "1,10"
+	//       between: [1, 10]
 	OpBetween Operator = "between"
 
-	// OpNotBetween — field value is numerically outside an inclusive
-	// range. Value is a comma-separated "min,max" pair, same as between.
+	// OpNotBetween — the value is a number outside an inclusive [min, max].
 	OpNotBetween Operator = "notBetween"
 
 	// OpUnique — no other object has the field's value, as the
 	// UniquenessChecker in the data reports. Passes without one.
 	OpUnique Operator = "unique"
 
+	// OpEmpty — the field's value is empty, whatever its type: absent, null,
+	// "", [] or {}. OpNotEmpty is the opposite.
+	OpEmpty    Operator = "empty"
+	OpNotEmpty Operator = "notEmpty"
+
 	// OpTypeOf — field value has the FieldType given (typeOf: map).
 	OpTypeOf Operator = "typeOf"
 )
+
+// ReadsText reports whether op compares text: contains, prefix, suffix,
+// regex and their opposites.
+func (op Operator) ReadsText() bool {
+	switch op {
+	case OpContains, OpNotContains, OpPrefix, OpNotPrefix, OpSuffix, OpNotSuffix, OpRegex:
+		return true
+	}
+	return false
+}
 
 // FieldType is a value's type as typeOf names it: the names TypeOf returns.
 type FieldType string

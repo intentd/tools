@@ -1,6 +1,7 @@
 package assert
 
 import (
+	"github.com/intentd/tools/condition"
 	"strings"
 	"testing"
 
@@ -17,35 +18,35 @@ func TestAssertions_Check(t *testing.T) {
 		a      Assertions
 		pass   bool
 	}{
-		{"contains", "hello world", Assertions{TextAssertion: TextAssertion{Contains: "world"}}, true},
-		{"contains missing", "hello world", Assertions{TextAssertion: TextAssertion{Contains: "missing"}}, false},
-		{"notContains", "hello world", Assertions{TextAssertion: TextAssertion{NotContains: "missing"}}, true},
-		{"notContains present", "hello world", Assertions{TextAssertion: TextAssertion{NotContains: "world"}}, false},
-		{"equals trims", "  exact  \n", Assertions{TextAssertion: TextAssertion{Equals: "exact"}}, true},
-		{"notEquals", "actual", Assertions{TextAssertion: TextAssertion{NotEquals: "expected"}}, true},
-		{"exists on empty", "", Assertions{TextAssertion: TextAssertion{Exists: &yes}}, false},
-		{"notExists on output", "something", Assertions{TextAssertion: TextAssertion{NotExists: &yes}}, false},
-		{"in", "b", Assertions{TextAssertion: TextAssertion{In: "a,b,c"}}, true},
-		{"in missing", "z", Assertions{TextAssertion: TextAssertion{In: "a,b,c"}}, false},
-		{"notIn", "z", Assertions{TextAssertion: TextAssertion{NotIn: "a,b,c"}}, true},
-		{"notIn present", "b", Assertions{TextAssertion: TextAssertion{NotIn: "a,b,c"}}, false},
-		{"greaterThan is strict", "5", Assertions{TextAssertion: TextAssertion{GreaterThan: "5"}}, false},
-		{"greaterThan", "6", Assertions{TextAssertion: TextAssertion{GreaterThan: "5"}}, true},
-		{"lessThan is strict", "5", Assertions{TextAssertion: TextAssertion{LessThan: "5"}}, false},
-		{"lessThan", "4", Assertions{TextAssertion: TextAssertion{LessThan: "5"}}, true},
-		{"not a number", "not-a-number", Assertions{TextAssertion: TextAssertion{GreaterThan: "5"}}, false},
-		{"min is inclusive", "5", Assertions{TextAssertion: TextAssertion{Min: "5"}}, true},
-		{"min", "4", Assertions{TextAssertion: TextAssertion{Min: "5"}}, false},
-		{"max is inclusive", "5", Assertions{TextAssertion: TextAssertion{Max: "5"}}, true},
-		{"max", "6", Assertions{TextAssertion: TextAssertion{Max: "5"}}, false},
-		{"between inclusive", "10", Assertions{TextAssertion: TextAssertion{Between: "1,10"}}, true},
-		{"between outside", "11", Assertions{TextAssertion: TextAssertion{Between: "1,10"}}, false},
-		{"notBetween outside", "11", Assertions{TextAssertion: TextAssertion{NotBetween: "1,10"}}, true},
-		{"notBetween inside", "5", Assertions{TextAssertion: TextAssertion{NotBetween: "1,10"}}, false},
-		{"regex", "app-prod-01", Assertions{TextAssertion: TextAssertion{Regex: `^app-\w+-\d+$`}}, true},
-		{"regex no match", "APP", Assertions{TextAssertion: TextAssertion{Regex: `^app-\w+-\d+$`}}, false},
-		{"prefix", "app-prod", Assertions{TextAssertion: TextAssertion{Prefix: "app-"}}, true},
-		{"all must hold", "5", Assertions{TextAssertion: TextAssertion{Contains: "5", GreaterThan: "10"}}, false},
+		{"contains", "hello world", Assertions{TextAssertion: TextAssertion{Compare: condition.Compare{Contains: "world"}}}, true},
+		{"contains missing", "hello world", Assertions{TextAssertion: TextAssertion{Compare: condition.Compare{Contains: "missing"}}}, false},
+		{"notContains", "hello world", Assertions{TextAssertion: TextAssertion{Compare: condition.Compare{NotContains: "missing"}}}, true},
+		{"notContains present", "hello world", Assertions{TextAssertion: TextAssertion{Compare: condition.Compare{NotContains: "world"}}}, false},
+		{"equals trims", "  exact  \n", Assertions{TextAssertion: TextAssertion{Compare: condition.Compare{Equals: "exact"}}}, true},
+		{"notEquals", "actual", Assertions{TextAssertion: TextAssertion{Compare: condition.Compare{NotEquals: "expected"}}}, true},
+		{"exists on empty", "", Assertions{TextAssertion: TextAssertion{Compare: condition.Compare{Exists: &yes}}}, false},
+		{"notExists on output", "something", Assertions{TextAssertion: TextAssertion{Compare: condition.Compare{NotExists: &yes}}}, false},
+		{"in", "b", Assertions{TextAssertion: TextAssertion{Compare: condition.Compare{In: []any{"a", "b", "c"}}}}, true},
+		{"in missing", "z", Assertions{TextAssertion: TextAssertion{Compare: condition.Compare{In: []any{"a", "b", "c"}}}}, false},
+		{"notIn", "z", Assertions{TextAssertion: TextAssertion{Compare: condition.Compare{NotIn: []any{"a", "b", "c"}}}}, true},
+		{"notIn present", "b", Assertions{TextAssertion: TextAssertion{Compare: condition.Compare{NotIn: []any{"a", "b", "c"}}}}, false},
+		{"greaterThan is strict", "5", Assertions{TextAssertion: TextAssertion{Compare: condition.Compare{GreaterThan: "5"}}}, false},
+		{"greaterThan", "6", Assertions{TextAssertion: TextAssertion{Compare: condition.Compare{GreaterThan: "5"}}}, true},
+		{"lessThan is strict", "5", Assertions{TextAssertion: TextAssertion{Compare: condition.Compare{LessThan: "5"}}}, false},
+		{"lessThan", "4", Assertions{TextAssertion: TextAssertion{Compare: condition.Compare{LessThan: "5"}}}, true},
+		{"not a number", "not-a-number", Assertions{TextAssertion: TextAssertion{Compare: condition.Compare{GreaterThan: "5"}}}, false},
+		{"min is inclusive", "5", Assertions{TextAssertion: TextAssertion{Compare: condition.Compare{Min: "5"}}}, true},
+		{"min", "4", Assertions{TextAssertion: TextAssertion{Compare: condition.Compare{Min: "5"}}}, false},
+		{"max is inclusive", "5", Assertions{TextAssertion: TextAssertion{Compare: condition.Compare{Max: "5"}}}, true},
+		{"max", "6", Assertions{TextAssertion: TextAssertion{Compare: condition.Compare{Max: "5"}}}, false},
+		{"between inclusive", "10", Assertions{TextAssertion: TextAssertion{Compare: condition.Compare{Between: []any{"1", "10"}}}}, true},
+		{"between outside", "11", Assertions{TextAssertion: TextAssertion{Compare: condition.Compare{Between: []any{"1", "10"}}}}, false},
+		{"notBetween outside", "11", Assertions{TextAssertion: TextAssertion{Compare: condition.Compare{NotBetween: []any{"1", "10"}}}}, true},
+		{"notBetween inside", "5", Assertions{TextAssertion: TextAssertion{Compare: condition.Compare{NotBetween: []any{"1", "10"}}}}, false},
+		{"regex", "app-prod-01", Assertions{TextAssertion: TextAssertion{Compare: condition.Compare{Regex: `^app-\w+-\d+$`}}}, true},
+		{"regex no match", "APP", Assertions{TextAssertion: TextAssertion{Compare: condition.Compare{Regex: `^app-\w+-\d+$`}}}, false},
+		{"prefix", "app-prod", Assertions{TextAssertion: TextAssertion{Compare: condition.Compare{Prefix: "app-"}}}, true},
+		{"all must hold", "5", Assertions{TextAssertion: TextAssertion{Compare: condition.Compare{Contains: "5", GreaterThan: "10"}}}, false},
 		{"none set", "anything", Assertions{}, true},
 	}
 	for _, c := range cases {
@@ -59,8 +60,8 @@ func TestAssertions_Check(t *testing.T) {
 }
 
 func TestAssertions_FailureNamesTheAssertion(t *testing.T) {
-	err := Assertions{TextAssertion: TextAssertion{Min: "10"}}.Check("3")
-	assert.EqualError(t, err, `output "3" fails min "10"`)
+	err := Assertions{TextAssertion: TextAssertion{Compare: condition.Compare{Min: 10}}}.Check("3")
+	assert.EqualError(t, err, `output "3" fails min 10`)
 }
 
 func TestAssertionNames_FromTheTable(t *testing.T) {
@@ -68,7 +69,8 @@ func TestAssertionNames_FromTheTable(t *testing.T) {
 	assert.Equal(t, []string{"exists", "notExists"}, names[:2])
 	assert.Contains(t, names, "min")
 	assert.NotContains(t, names, "unique")
-	assert.NotContains(t, names, "typeOf")
+	assert.Contains(t, names, "typeOf")
+	assert.Contains(t, names, "empty")
 	assert.True(t, Assertions{}.Empty())
 }
 
@@ -77,9 +79,9 @@ func TestAssertionNames_FromTheTable(t *testing.T) {
 func TestAssertions_TextAndJSON(t *testing.T) {
 	out := `{"status":"ok","count":2}`
 	all := Assertions{
-		TextAssertion: TextAssertion{Contains: `"status":"ok"`},
+		TextAssertion: TextAssertion{Compare: condition.Compare{Contains: `"status":"ok"`}},
 		Text:          TextAssertions{{NotContains: "error"}, {Regex: `"count":[0-9]+`}},
-		JSON:          JSONAssertions{{Path: ".count", TextAssertion: TextAssertion{GreaterThan: "1"}}},
+		JSON:          JSONAssertions{{Path: ".count", TextAssertion: TextAssertion{Compare: condition.Compare{GreaterThan: 1}}}},
 	}
 	assert.NoError(t, all.Check(out))
 	assert.True(t, all.HasText())
@@ -89,9 +91,9 @@ func TestAssertions_TextAndJSON(t *testing.T) {
 		a    Assertions
 		want string
 	}{
-		"inline":   {Assertions{TextAssertion: TextAssertion{Contains: "missing"}}, `fails contains "missing"`},
+		"inline":   {Assertions{TextAssertion: TextAssertion{Compare: condition.Compare{Contains: "missing"}}}, `fails contains "missing"`},
 		"text":     {Assertions{Text: TextAssertions{{Contains: "status"}, {Contains: "missing"}}}, "text[1]:"},
-		"json":     {Assertions{JSON: JSONAssertions{{Path: ".count", TextAssertion: TextAssertion{Equals: "3"}}}}, "json .count:"},
+		"json":     {Assertions{JSON: JSONAssertions{{Path: ".count", TextAssertion: TextAssertion{Compare: condition.Compare{Equals: 3}}}}}, "json .count:"},
 		"not json": {Assertions{JSON: JSONAssertions{{Path: ".x"}}}, "not valid JSON"},
 	} {
 		err := tc.a.Check(map[bool]string{true: "plain text", false: out}[name == "not json"])
@@ -100,7 +102,7 @@ func TestAssertions_TextAndJSON(t *testing.T) {
 		}
 	}
 
-	inline := Assertions{TextAssertion: TextAssertion{Contains: "plain"}}
+	inline := Assertions{TextAssertion: TextAssertion{Compare: condition.Compare{Contains: "plain"}}}
 	assert.NoError(t, inline.Check("plain text"), "an inline-only step never parses its output as JSON")
 	assert.False(t, inline.HasText())
 	assert.False(t, inline.HasJSON())
@@ -115,11 +117,11 @@ func TestTextAssertion_FalseFlags(t *testing.T) {
 		output string
 		pass   bool
 	}{
-		{"exists false, empty", TextAssertion{Exists: &no}, "", true},
-		{"exists false, output", TextAssertion{Exists: &no}, "x", false},
-		{"notExists false, output", TextAssertion{NotExists: &no}, "x", true},
-		{"notExists false, empty", TextAssertion{NotExists: &no}, "", false},
-		{"exists true, output", TextAssertion{Exists: &yes}, "x", true},
+		{"exists false, empty", TextAssertion{Compare: condition.Compare{Exists: &no}}, "", true},
+		{"exists false, output", TextAssertion{Compare: condition.Compare{Exists: &no}}, "x", false},
+		{"notExists false, output", TextAssertion{Compare: condition.Compare{NotExists: &no}}, "x", true},
+		{"notExists false, empty", TextAssertion{Compare: condition.Compare{NotExists: &no}}, "", false},
+		{"exists true, output", TextAssertion{Compare: condition.Compare{Exists: &yes}}, "x", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.a.empty() {
@@ -130,7 +132,7 @@ func TestTextAssertion_FalseFlags(t *testing.T) {
 			}
 		})
 	}
-	if !(TextAssertion{Exists: &no}).Absent() || !(TextAssertion{NotExists: &yes}).Absent() || (TextAssertion{Exists: &yes}).Absent() {
+	if !(TextAssertion{Compare: condition.Compare{Exists: &no}}).Absent() || !(TextAssertion{Compare: condition.Compare{NotExists: &yes}}).Absent() || (TextAssertion{Compare: condition.Compare{Exists: &yes}}).Absent() {
 		t.Fatal("Absent: exists false and notExists true ask for no output")
 	}
 }
