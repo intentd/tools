@@ -203,10 +203,11 @@ func Accept(s *jsonschema.Schema, short ...*jsonschema.Schema) {
 }
 
 // EnumProperty allows only values for property prop of a reflected
-// definition. A type calls it from JSONSchemaExtend, for a field whose values
-// are a fixed set; the YAML scalars stay exact (loosen keeps an enum). It
-// panics when the definition has no such property, so a renamed field fails
-// generation instead of silently dropping the enum.
+// definition: for a list, for each of its items. A type calls it from
+// JSONSchemaExtend, for a field whose values are a fixed set; the YAML scalars
+// stay exact (loosen keeps an enum). It panics when the definition has no such
+// property, so a renamed field fails generation instead of silently dropping
+// the enum.
 func EnumProperty(s *jsonschema.Schema, prop string, values ...any) {
 	if s.Properties == nil {
 		panic(fmt.Sprintf("schemagen: EnumProperty(%q): definition has no properties", prop))
@@ -214,6 +215,9 @@ func EnumProperty(s *jsonschema.Schema, prop string, values ...any) {
 	p, ok := s.Properties.Get(prop)
 	if !ok {
 		panic(fmt.Sprintf("schemagen: EnumProperty(%q): no such property", prop))
+	}
+	if p.Type == "array" && p.Items != nil {
+		p = p.Items
 	}
 	p.Enum = values
 }

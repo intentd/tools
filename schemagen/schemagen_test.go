@@ -13,12 +13,14 @@ import (
 )
 
 type policy struct {
-	FailurePolicy string `yaml:"failurePolicy,omitempty"`
-	Name          string `yaml:"name,omitempty"`
+	FailurePolicy string   `yaml:"failurePolicy,omitempty"`
+	Name          string   `yaml:"name,omitempty"`
+	On            []string `yaml:"on,omitempty"`
 }
 
 func (policy) JSONSchemaExtend(s *jsonschema.Schema) {
 	schemagen.EnumProperty(s, "failurePolicy", "Fail", "Ignore")
+	schemagen.EnumProperty(s, "on", "create", "update", "delete")
 }
 
 type renamed struct {
@@ -47,6 +49,11 @@ func TestEnumProperty(t *testing.T) {
 	assert.Equal(t, []any{"Fail", "Ignore"}, props["failurePolicy"]["enum"])
 	assert.Equal(t, []any{"string", "null"}, props["failurePolicy"]["type"], "an enum keeps its exact type")
 	assert.Equal(t, []any{"string", "number", "boolean", "null"}, props["name"]["type"], "other strings still widen")
+
+	items, _ := props["on"]["items"].(map[string]any)
+	assert.Nil(t, props["on"]["enum"], "a list's enum is on its items")
+	assert.Equal(t, []any{"create", "update", "delete"}, items["enum"])
+	assert.Equal(t, "string", items["type"], "an item enum keeps its exact type")
 }
 
 func TestEnumPropertyMissing(t *testing.T) {
