@@ -34,6 +34,9 @@ type HelmRelease struct {
 	Values map[string]interface{}
 	// CreateNamespace passes --create-namespace to helm.
 	CreateNamespace bool
+	// Timeout for Helm's readiness checks. Defaults to 5m.
+	// "never" disables waiting for resources to become ready.
+	Timeout string
 }
 
 // Name returns the effective release name.
@@ -69,6 +72,11 @@ func (h HelmRelease) Validate() error {
 	}
 	if !h.IsLocalChart() && !h.IsOCIChart() && h.Repo == "" {
 		return errors.New("repo is required for remote charts (or an oci:// chart)")
+	}
+	if h.Timeout != "" {
+		if _, err := duration.Parse(h.Timeout); err != nil {
+			return fmt.Errorf("invalid helm timeout %q: %w", h.Timeout, err)
+		}
 	}
 	return nil
 }
@@ -140,7 +148,14 @@ func HelmInstall(ctx context.Context, h HelmRelease) error {
 		defer os.Remove(file)
 		args = append(args, "-f", file)
 	}
-	args = append(args, "--wait", "--timeout", "5m")
+
+	timeout := h.Timeout
+	if timeout == "" {
+		timeout = "5m"
+	}
+	if timeout != "never" {
+		args = append(args, "--wait", "--timeout", timeout)
+	}
 
 	if _, err := command.Output(ctx, command.Args("helm", args...)); err != nil {
 		return fmt.Errorf("helm install %s: %w", chartRef, err)
